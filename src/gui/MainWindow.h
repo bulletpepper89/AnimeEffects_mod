@@ -69,6 +69,7 @@ public:
     void onMovementTriggered(const QString& frameMovement);
     void onUndoTriggered();
     void onUndoRedoWindowToggled(bool aChecked);
+    void onOnionSkinToggled(bool aChecked);
     void onLoopToggle();
     void onRedoTriggered();
 

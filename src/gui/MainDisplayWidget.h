@@ -6,6 +6,7 @@
 #include <QScopedPointer>
 #include <QTabBar>
 #include <QReadWriteLock>
+#include <QVector3D>
 #include <QtMath>
 #include "util/LinkPointer.h"
 #include "util/Signaler.h"
@@ -13,6 +14,7 @@
 #include "gl/Root.h"
 #include "gl/VertexArrayObject.h"
 #include "gl/EasyTextureDrawer.h"
+#include "gl/EasyShaderProgram.h"
 #include "core/Project.h"
 #include "core/AbstractCursor.h"
 #include "core/TimeInfo.h"
@@ -78,6 +80,10 @@ private:
     virtual void tabletEvent(QTabletEvent* event);
 
     void updateCursor();
+    void clearFramebuffer(QOpenGLFramebufferObject& aFramebuffer, bool aTransparent);
+    void renderScene(const core::TimeInfo& aTime, QOpenGLFramebufferObject& aFramebuffer, bool aShowLayerMesh);
+    void drawOnionSkinTexture(GLuint aTexture, const QColor& aTint, float aOpacity);
+    void ensureOnionFramebuffer();
     QSize deviceSize() const { return this->size() * mDevicePixelRatio; }
 
     ViaPoint& mViaPoint;
@@ -87,6 +93,8 @@ private:
     GLContextAccessor mGLContextAccessor;
     QScopedPointer<gl::VertexArrayObject> mDefaultVAO;
     QScopedPointer<QOpenGLFramebufferObject> mFramebuffer;
+    QScopedPointer<QOpenGLFramebufferObject> mOnionFramebuffer;
+    QScopedPointer<gl::EasyShaderProgram> mOnionSkinShader;
     QScopedPointer<core::ClippingFrame> mClippingFrame;
     QScopedPointer<core::DestinationTexturizer> mDestinationTexturizer;
     QScopedPointer<gl::EasyTextureDrawer> mTextureDrawer;

@@ -255,6 +255,12 @@ MainMenuBar::MainMenuBar(MainWindow& aMainWindow, ViaPoint& aViaPoint, GUIResour
 
         windowMenu->addAction(resource);
         windowMenu->addAction(undoRedo);
+        windowMenu->addSeparator();
+
+        auto onionSkin = new QAction(tr("Onionskin"), this);
+        onionSkin->setCheckable(true);
+        connect(onionSkin, &QAction::toggled, mainWindow, &MainWindow::onOnionSkinToggled);
+        windowMenu->addAction(onionSkin);
     }
 
     auto optionMenu = new QMenu(tr("Option"), this);

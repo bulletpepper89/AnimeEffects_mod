@@ -666,6 +666,11 @@ void MainWindow::onUndoTriggered() {
 
 void MainWindow::onUndoRedoWindowToggled(bool aChecked) { mUndoRedoDialog->setVisible(aChecked); }
 
+void MainWindow::onOnionSkinToggled(bool aChecked) {
+    mMainViewSetting.onionSkin.enabled = aChecked;
+    mMainDisplay->onViewSettingChanged(mMainViewSetting);
+}
+
 void MainWindow::onDisplacementTriggered(int frameDisplacement) {
     if (frameDisplacement != 0) {
         mTarget->timeLineWidget().stepFrame(frameDisplacement > 0);

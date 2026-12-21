@@ -1,4 +1,5 @@
 #include <functional>
+#include <array>
 #include <QMouseEvent>
 #include <QOpenGLFunctions>
 #include <QGuiApplication>
@@ -27,6 +28,8 @@ MainDisplayWidget::MainDisplayWidget(ViaPoint& aViaPoint, QWidget* aParent):
     mGLContextAccessor(this),
     mDefaultVAO(),
     mFramebuffer(),
+    mOnionFramebuffer(),
+    mOnionSkinShader(),
     mClippingFrame(),
     mDestinationTexturizer(),
     mTextureDrawer(),
@@ -125,8 +128,10 @@ MainDisplayWidget::MainDisplayWidget(ViaPoint& aViaPoint, QWidget* aParent):
 MainDisplayWidget::~MainDisplayWidget() {
     mPainterHandle.reset();
     mTextureDrawer.reset();
+    mOnionSkinShader.reset();
     mDestinationTexturizer.reset();
     mClippingFrame.reset();
+    mOnionFramebuffer.reset();
     mFramebuffer.reset();
     mDefaultVAO.reset();
 
@@ -244,6 +249,32 @@ void MainDisplayWidget::initializeGL() {
         XC_FATAL_ERROR("OpenGL Error", "Failed to initialize texture drawer.", "");
     }
 
+    mOnionSkinShader.reset(new gl::EasyShaderProgram());
+    static const char* kOnionVertexShader =
+        "#version 330 \n"
+        "in vec2 inPosition;"
+        "in vec2 inTexCoord;"
+        "out vec2 vTexCoord;"
+        "void main(void){"
+        "  gl_Position = vec4(inPosition, 0.0, 1.0);"
+        "  vTexCoord = inTexCoord;"
+        "}";
+    static const char* kOnionFragmentShader =
+        "#version 330 \n"
+        "uniform sampler2D uTexture;"
+        "uniform vec3 uTint;"
+        "uniform float uOpacity;"
+        "in vec2 vTexCoord;"
+        "layout(location = 0, index = 0) out vec4 oFragColor;"
+        "void main(void){"
+        "  vec4 color = texture(uTexture, vTexCoord);"
+        "  oFragColor = vec4(color.rgb * uTint, color.a * uOpacity);"
+        "}";
+    if (!mOnionSkinShader->setVertexSource(QString(kOnionVertexShader)) ||
+        !mOnionSkinShader->setFragmentSource(QString(kOnionFragmentShader)) || !mOnionSkinShader->link()) {
+        XC_FATAL_ERROR("OpenGL Error", "Failed to initialize onionskin shader.", mOnionSkinShader->log());
+    }
+
     mPainterHandle.reset(new ctrl::PainterHandle());
 
     GL_CHECK_ERROR();
@@ -252,48 +283,46 @@ void MainDisplayWidget::initializeGL() {
 void MainDisplayWidget::paintGL() {
     gl::Global::Functions& ggl = gl::Global::functions();
 
-    // clear clipping
-    mClippingFrame->clearTexture();
-    mClippingFrame->resetClippingId();
-    GL_CHECK_ERROR();
+    if (mProject && mDriver && mViewSetting.onionSkin.enabled) {
+        ensureOnionFramebuffer();
+        clearFramebuffer(*mFramebuffer, false);
 
-    mDestinationTexturizer->clearTexture();
-    GL_CHECK_ERROR();
+        const auto currentTime = mProject->currentTimeInfo();
+        const int currentFrame = currentTime.frame.get();
+        const auto& settings = mViewSetting.onionSkin;
+        const int previousCount = qBound(0, settings.previousFrameCount, OnionSkinSettings::kMaxFramesPerSide);
+        const int nextCount = qBound(0, settings.nextFrameCount, OnionSkinSettings::kMaxFramesPerSide);
 
-    if (!mFramebuffer->bind()) {
-        XC_FATAL_ERROR("OpenGL Error", "Failed to bind framebuffer.", "");
-    }
+        for (int distance = qMax(previousCount, nextCount); distance > 0; --distance) {
+            const int previousFrame = currentFrame - distance;
+            if (distance <= previousCount && previousFrame >= 0) {
+                auto time = currentTime;
+                time.frame.set(previousFrame);
+                clearFramebuffer(*mOnionFramebuffer, true);
+                renderScene(time, *mOnionFramebuffer, false);
+                drawOnionSkinTexture(
+                    mOnionFramebuffer->texture(), settings.previousTint, settings.opacityForDistance(distance)
+                );
+            }
 
-    // setup
-    gl::Util::setViewportAsActualPixels(deviceSize());
-    gl::Util::clearColorBuffer(0.25f, 0.25f, 0.25f, 1.0f);
-    gl::Util::resetRenderState();
-    GL_CHECK_ERROR();
+            const int nextFrame = currentFrame + distance;
+            if (distance <= nextCount && nextFrame <= currentTime.frameMax) {
+                auto time = currentTime;
+                time.frame.set(nextFrame);
+                clearFramebuffer(*mOnionFramebuffer, true);
+                renderScene(time, *mOnionFramebuffer, false);
+                drawOnionSkinTexture(
+                    mOnionFramebuffer->texture(), settings.nextTint, settings.opacityForDistance(distance)
+                );
+            }
+        }
 
-    // setup renderinfo
-    if (mProject) {
-        XC_PTR_ASSERT(mRenderInfo);
-        mRenderInfo->time = mProject->currentTimeInfo();
-        mRenderInfo->framebuffer = mFramebuffer->handle();
-        mRenderInfo->dest = mFramebuffer->texture();
-        mRenderInfo->isGrid = false;
-        mRenderInfo->nonPosed = false;
-        mRenderInfo->clippingId = 0;
-        mRenderInfo->clippingFrame = mClippingFrame.data();
-        mRenderInfo->destTexturizer = mDestinationTexturizer.data();
-        XC_ASSERT(mRenderInfo->framebuffer != 0);
-        XC_ASSERT(mRenderInfo->dest != 0);
-    }
-
-    if (mDriver) {
-        XC_PTR_ASSERT(mRenderInfo);
-        auto gridTarget = mViewSetting.showLayerMesh ? mDriver->currentTarget() : nullptr;
-        mDriver->renderGL(*mRenderInfo, gridTarget);
-        GL_CHECK_ERROR();
-    }
-
-    if (!mFramebuffer->release()) {
-        XC_FATAL_ERROR("OpenGL Error", "Failed to unbind framebuffer.", "");
+        renderScene(mProject->currentTimeInfo(), *mFramebuffer, mViewSetting.showLayerMesh);
+    } else {
+        clearFramebuffer(*mFramebuffer, false);
+        if (mProject && mDriver) {
+            renderScene(mProject->currentTimeInfo(), *mFramebuffer, mViewSetting.showLayerMesh);
+        }
     }
 
     ggl.glBindFramebuffer(GL_FRAMEBUFFER, this->defaultFramebufferObject());
@@ -312,6 +341,110 @@ void MainDisplayWidget::paintGL() {
 
     ggl.glFlush();
     GL_CHECK_ERROR();
+}
+
+void MainDisplayWidget::clearFramebuffer(QOpenGLFramebufferObject& aFramebuffer, bool aTransparent) {
+    if (!aFramebuffer.bind()) {
+        XC_FATAL_ERROR("OpenGL Error", "Failed to bind framebuffer.", "");
+    }
+    gl::Util::setViewportAsActualPixels(deviceSize());
+    gl::Util::resetRenderState();
+    if (aTransparent) {
+        gl::Util::clearColorBuffer(0.0f, 0.0f, 0.0f, 0.0f);
+    } else {
+        gl::Util::clearColorBuffer(0.25f, 0.25f, 0.25f, 1.0f);
+    }
+    if (!aFramebuffer.release()) {
+        XC_FATAL_ERROR("OpenGL Error", "Failed to unbind framebuffer.", "");
+    }
+}
+
+void MainDisplayWidget::renderScene(
+    const core::TimeInfo& aTime, QOpenGLFramebufferObject& aFramebuffer, bool aShowLayerMesh
+) {
+    if (!aFramebuffer.bind()) {
+        XC_FATAL_ERROR("OpenGL Error", "Failed to bind framebuffer.", "");
+    }
+    gl::Util::setViewportAsActualPixels(deviceSize());
+    gl::Util::resetRenderState();
+    mClippingFrame->clearTexture();
+    mClippingFrame->resetClippingId();
+    mDestinationTexturizer->clearTexture();
+
+    XC_PTR_ASSERT(mRenderInfo);
+    mRenderInfo->time = aTime;
+    mRenderInfo->framebuffer = aFramebuffer.handle();
+    mRenderInfo->dest = aFramebuffer.texture();
+    mRenderInfo->isGrid = false;
+    mRenderInfo->nonPosed = false;
+    mRenderInfo->clippingId = 0;
+    mRenderInfo->clippingFrame = mClippingFrame.data();
+    mRenderInfo->destTexturizer = mDestinationTexturizer.data();
+    XC_ASSERT(mRenderInfo->framebuffer != 0);
+    XC_ASSERT(mRenderInfo->dest != 0);
+
+    auto gridTarget = aShowLayerMesh ? mDriver->currentTarget() : nullptr;
+    mDriver->renderGL(*mRenderInfo, gridTarget);
+    GL_CHECK_ERROR();
+
+    if (!aFramebuffer.release()) {
+        XC_FATAL_ERROR("OpenGL Error", "Failed to unbind framebuffer.", "");
+    }
+}
+
+void MainDisplayWidget::drawOnionSkinTexture(GLuint aTexture, const QColor& aTint, float aOpacity) {
+    if (!mFramebuffer->bind()) {
+        XC_FATAL_ERROR("OpenGL Error", "Failed to bind framebuffer.", "");
+    }
+    gl::Util::setViewportAsActualPixels(deviceSize());
+    gl::Util::resetRenderState();
+
+    static const std::array<gl::Vector2, 4> kPositions = [] {
+        std::array<gl::Vector2, 4> positions;
+        positions[0].set(-1.0f, -1.0f);
+        positions[1].set(-1.0f, 1.0f);
+        positions[2].set(1.0f, -1.0f);
+        positions[3].set(1.0f, 1.0f);
+        return positions;
+    }();
+    static const std::array<gl::Vector2, 4> kTexCoords = [] {
+        std::array<gl::Vector2, 4> texCoords;
+        texCoords[0].set(0.0f, 0.0f);
+        texCoords[1].set(0.0f, 1.0f);
+        texCoords[2].set(1.0f, 0.0f);
+        texCoords[3].set(1.0f, 1.0f);
+        return texCoords;
+    }();
+
+    auto& ggl = gl::Global::functions();
+    ggl.glEnable(GL_BLEND);
+    ggl.glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    ggl.glActiveTexture(GL_TEXTURE0);
+    ggl.glBindTexture(GL_TEXTURE_2D, aTexture);
+    mOnionSkinShader->bind();
+    mOnionSkinShader->setAttributeArray("inPosition", kPositions.data(), 4);
+    mOnionSkinShader->setAttributeArray("inTexCoord", kTexCoords.data(), 4);
+    mOnionSkinShader->setUniformValue("uTexture", 0);
+    mOnionSkinShader->setUniformValue("uTint", QVector3D(aTint.redF(), aTint.greenF(), aTint.blueF()));
+    mOnionSkinShader->setUniformValue("uOpacity", aOpacity);
+    ggl.glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    mOnionSkinShader->release();
+    ggl.glBindTexture(GL_TEXTURE_2D, 0);
+    ggl.glDisable(GL_BLEND);
+    if (!mFramebuffer->release()) {
+        XC_FATAL_ERROR("OpenGL Error", "Failed to unbind framebuffer.", "");
+    }
+    GL_CHECK_ERROR();
+}
+
+void MainDisplayWidget::ensureOnionFramebuffer() {
+    const QSize size = deviceSize();
+    if (!mOnionFramebuffer || mOnionFramebuffer->size() != size) {
+        mOnionFramebuffer.reset(new QOpenGLFramebufferObject(size));
+        if (!mOnionFramebuffer->isValid()) {
+            XC_FATAL_ERROR("OpenGL Error", "Failed to create onionskin framebuffer.", "");
+        }
+    }
 }
 
 void MainDisplayWidget::paintEvent(QPaintEvent* aEvent) {
