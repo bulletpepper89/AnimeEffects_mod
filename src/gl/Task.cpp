@@ -6,56 +6,36 @@
 
 namespace gl {
 
-Task::Task(): mSync(0) {}
+Task::Task(): mPending(false) {}
 
-Task::~Task() { deleteSync(); }
+Task::~Task() = default;
 
 void Task::request() {
-    deleteSync();
-
     onRequested();
 
     Global::Functions& ggl = Global::functions();
-    mSync = ggl.glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     ggl.glFlush();
     XC_ASSERT(ggl.glGetError() == GL_NO_ERROR);
+    mPending = true;
 }
 
 bool Task::isRunning() const {
-    if (mSync == 0)
+    if (!mPending)
         return false;
 
-    GLenum result = Global::functions().glClientWaitSync(mSync, 0, 0);
-    XC_ASSERT(result != GL_INVALID_VALUE);
-    XC_ASSERT(result != GL_WAIT_FAILED);
-
-    return !(result == GL_ALREADY_SIGNALED || result == GL_CONDITION_SATISFIED);
+    // OpenGL 3.0 has no core sync objects, so this readiness check must block.
+    Global::functions().glFinish();
+    return false;
 }
 
 void Task::finish() {
-    static const GLuint64 kTimeOutNanoSec = 1000 * 1000;
     Global::Functions& ggl = Global::functions();
 
-    while (mSync) {
-        GLenum result = ggl.glClientWaitSync(mSync, 0, kTimeOutNanoSec);
-        XC_ASSERT(result != GL_INVALID_VALUE);
-        XC_ASSERT(result != GL_WAIT_FAILED);
-
-        if (result == GL_ALREADY_SIGNALED || result == GL_CONDITION_SATISFIED) {
-            deleteSync();
-            break;
-        }
-    }
+    if (mPending)
+        ggl.glFinish();
     XC_ASSERT(ggl.glGetError() == GL_NO_ERROR);
-
+    mPending = false;
     onFinished();
-}
-
-void Task::deleteSync() {
-    if (mSync) {
-        Global::functions().glDeleteSync(mSync);
-        mSync = 0;
-    }
 }
 
 } // namespace gl

@@ -4,6 +4,7 @@ on:
     branches:
       - mod-152
       - mod-152b
+      - opengl-3.0-x86
   workflow_dispatch:
 
 jobs:

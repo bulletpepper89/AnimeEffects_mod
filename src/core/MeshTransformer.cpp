@@ -32,7 +32,6 @@ void MeshTransformer::callGL(
     XC_ASSERT(aPositions);
 
     auto& buffer = aMeshBuffer;
-    const int outCount = buffer.vtxCount;
     mOutPositions = &buffer.outPositions;
     mOutXArrows = &buffer.outXArrows;
     mOutYArrows = &buffer.outYArrows;
@@ -108,20 +107,9 @@ void MeshTransformer::callGL(
 
     // copy to array buffer
     {
-        ggl.glBindBuffer(GL_ARRAY_BUFFER, buffer.outPositions.id());
-        ggl.glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer.workPositions.id());
-        ggl.glCopyBufferSubData(GL_TRANSFORM_FEEDBACK_BUFFER, GL_ARRAY_BUFFER, 0, 0, sizeof(gl::Vector3) * outCount);
-
-        ggl.glBindBuffer(GL_ARRAY_BUFFER, buffer.outXArrows.id());
-        ggl.glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer.workXArrows.id());
-        ggl.glCopyBufferSubData(GL_TRANSFORM_FEEDBACK_BUFFER, GL_ARRAY_BUFFER, 0, 0, sizeof(gl::Vector3) * outCount);
-
-        ggl.glBindBuffer(GL_ARRAY_BUFFER, buffer.outYArrows.id());
-        ggl.glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer.workYArrows.id());
-        ggl.glCopyBufferSubData(GL_TRANSFORM_FEEDBACK_BUFFER, GL_ARRAY_BUFFER, 0, 0, sizeof(gl::Vector3) * outCount);
-
-        ggl.glBindBuffer(GL_ARRAY_BUFFER, 0);
-        ggl.glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, 0);
+        buffer.outPositions.copyFrom(buffer.workPositions);
+        buffer.outXArrows.copyFrom(buffer.workXArrows);
+        buffer.outYArrows.copyFrom(buffer.workYArrows);
     }
 
     ggl.glFlush();

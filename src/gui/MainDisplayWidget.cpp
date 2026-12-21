@@ -1,6 +1,7 @@
 #include <functional>
 #include <QMouseEvent>
 #include <QOpenGLFunctions>
+#include <QSurfaceFormat>
 #include <QGuiApplication>
 #include "XC.h"
 #include "util/Finally.h"
@@ -181,7 +182,7 @@ void MainDisplayWidget::initializeGL() {
     }
     // check version
     {
-        auto version = this->format().version();
+        auto version = this->context()->format().version();
         if (version < gl::Global::kVersion) {
             auto obtainedVersion = QString::number(version.first) + "." + QString::number(version.second);
             auto requiredVersion =
@@ -200,7 +201,28 @@ void MainDisplayWidget::initializeGL() {
     // initialize opengl functions
     auto functions = this->context()->versionFunctions<gl::Global::Functions>();
     if (!functions) {
-        XC_FATAL_ERROR("OpenGL Error", "Failed to get opengl functions.", "");
+        const QSurfaceFormat actualFormat = this->context()->format();
+        QString profileName;
+        switch (actualFormat.profile()) {
+        case QSurfaceFormat::CoreProfile:
+            profileName = QStringLiteral("Core");
+            break;
+        case QSurfaceFormat::CompatibilityProfile:
+            profileName = QStringLiteral("Compatibility");
+            break;
+        default:
+            profileName = QStringLiteral("No profile");
+            break;
+        }
+
+        const QString apiName =
+            this->context()->isOpenGLES() ? QStringLiteral("OpenGL ES") : QStringLiteral("Desktop OpenGL");
+        const QString contextInfo = QStringLiteral("%1 %2.%3; profile: %4")
+                                        .arg(apiName)
+                                        .arg(actualFormat.majorVersion())
+                                        .arg(actualFormat.minorVersion())
+                                        .arg(profileName);
+        XC_FATAL_ERROR("OpenGL Error", "Failed to get opengl functions.", contextInfo);
     }
     if (!functions->initializeOpenGLFunctions()) {
         XC_FATAL_ERROR("OpenGL Error", "Failed to initialize opengl functions.", "");

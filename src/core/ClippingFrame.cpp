@@ -82,7 +82,7 @@ void ClippingFrame::clearTexture() {
 
 void ClippingFrame::createSingulationShader() {
     static const char* kVertexShaderText =
-        "#version 330 \n"
+        "#version 130 \n"
         "in vec2 inPosition;"
         "in vec2 inTexCoord;"
         "out vec2 vTexCoord;"
@@ -92,7 +92,7 @@ void ClippingFrame::createSingulationShader() {
         "}";
 
     static const char* kFragmentShaderText =
-        "#version 330 \n"
+        "#version 130 \n"
         "uniform uint uSingulation;"
         "uniform usampler2D uTexture;"
         "in vec2 vTexCoord;"
@@ -108,7 +108,6 @@ void ClippingFrame::createSingulationShader() {
         "}";
 
     auto& shader = mSingulationShader;
-    auto& ggl = gl::Global::functions();
 
     if (!shader.setVertexSource(QString(kVertexShaderText))) {
         XC_FATAL_ERROR("OpenGL Error", "Failed to compile vertex shader.", shader.log());
@@ -116,8 +115,6 @@ void ClippingFrame::createSingulationShader() {
     if (!shader.setFragmentSource(QString(kFragmentShaderText))) {
         XC_FATAL_ERROR("OpenGL Error", "Failed to compile fragment shader.", shader.log());
     }
-
-    ggl.glBindFragDataLocation(shader.id(), 0, "oClip");
 
     if (!shader.link()) {
         XC_FATAL_ERROR("OpenGL Error", "Failed to link shader.", shader.log());

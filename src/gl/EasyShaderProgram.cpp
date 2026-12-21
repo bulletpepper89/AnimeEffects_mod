@@ -26,7 +26,11 @@ bool EasyShaderProgram::setFragmentSource(const QString& aSource) {
     return mImpl.addShaderFromSourceCode(QOpenGLShader::Fragment, aSource);
 }
 
-bool EasyShaderProgram::link() { return mImpl.link(); }
+bool EasyShaderProgram::link() {
+    Global::functions().glBindFragDataLocation(mImpl.programId(), 0, "oFragColor");
+    Global::functions().glBindFragDataLocation(mImpl.programId(), 0, "oClip");
+    return mImpl.link();
+}
 
 QString EasyShaderProgram::log() const { return mImpl.log(); }
 
