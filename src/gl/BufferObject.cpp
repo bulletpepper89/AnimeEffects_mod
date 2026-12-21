@@ -1,3 +1,5 @@
+#include <cstddef>
+#include <vector>
 #include "XC.h"
 #include "gl/BufferObject.h"
 #include "gl/Global.h"
@@ -53,12 +55,17 @@ void BufferObject::copyFrom(const BufferObject& aFrom) {
     XC_ASSERT(mId != 0 && aFrom.id() != 0);
 
     Global::Functions& ggl = Global::functions();
+    const GLsizeiptr byteCount = mTypeSize * mUsingDataCount;
+    std::vector<GLubyte> data(static_cast<std::size_t>(byteCount));
+
+    ggl.glBindBuffer(aFrom.type(), aFrom.id());
+    ggl.glGetBufferSubData(aFrom.type(), 0, byteCount, data.data());
+    ggl.glBindBuffer(aFrom.type(), 0);
 
     ggl.glBindBuffer(mType, mId);
-    ggl.glBindBuffer(aFrom.type(), aFrom.id());
-    ggl.glCopyBufferSubData(aFrom.type(), mType, 0, 0, mTypeSize * mUsingDataCount);
+    ggl.glBufferSubData(mType, 0, byteCount, data.data());
     ggl.glBindBuffer(mType, 0);
-    ggl.glBindBuffer(aFrom.type(), 0);
+    GL_CHECK_ERROR();
 }
 
 void BufferObject::bind() { Global::functions().glBindBuffer(mType, mId); }
