@@ -1,7 +1,7 @@
 #ifndef GL_GLOBAL_H
 #define GL_GLOBAL_H
 
-#include <QOpenGLFunctions_4_0_Core>
+#include <QOpenGLFunctions_3_0>
 #include <QOpenGLContext>
 #include <QOpenGLWidget>
 #include <QGLFormat>
@@ -10,7 +10,7 @@ namespace gl {
 
 class Global {
 public:
-    typedef QOpenGLFunctions_4_0_Core Functions;
+    typedef QOpenGLFunctions_3_0 Functions;
     static const QPair<int, int> kVersion;
 
     static void setFunctions(Functions& aFunctions);

@@ -126,14 +126,14 @@ bool PrimitiveDrawer::State::hasDifferentValueWith(const Command& aCommand) cons
 //-------------------------------------------------------------------------------------------------
 bool PrimitiveDrawer::PlaneShader::init() {
     static const char* kVertexShaderText =
-        "#version 140 \n"
+        "#version 130 \n"
         "in vec2 inPosition;"
         "uniform mat4 uViewMtx;"
         "void main(void){"
         "  gl_Position = uViewMtx * vec4(inPosition, 0.0, 1.0);"
         "}";
     static const char* kFragmentShaderText =
-        "#version 140 \n"
+        "#version 130 \n"
         "uniform vec4 uColor;"
         "out vec4 oFragColor;"
         "void main(void){"
@@ -155,7 +155,7 @@ bool PrimitiveDrawer::PlaneShader::init() {
 //-------------------------------------------------------------------------------------------------
 bool PrimitiveDrawer::StippleShader::init() {
     static const char* kVertexShaderText =
-        "#version 140 \n"
+        "#version 130 \n"
         "in vec2 inPosition;"
         "in vec2 inLength;"
         "out vec2 vLength;"
@@ -166,7 +166,7 @@ bool PrimitiveDrawer::StippleShader::init() {
         "  vLength = (uViewMtx * vec4(inLength, 0.0, 1.0)).xy * uScreenSize;"
         "}";
     static const char* kFragmentShaderText =
-        "#version 140 \n"
+        "#version 130 \n"
         "in vec2 vLength;"
         "uniform vec4 uColor;"
         "uniform vec2 uWave;"
@@ -194,7 +194,7 @@ bool PrimitiveDrawer::StippleShader::init() {
 //-------------------------------------------------------------------------------------------------
 bool PrimitiveDrawer::TextureShader::init() {
     static const char* kVertexShaderText =
-        "#version 140 \n"
+        "#version 130 \n"
         "in vec2 inPosition;"
         "in vec2 inTexCoord;"
         "out vec2 vTexCoord;"
@@ -204,7 +204,7 @@ bool PrimitiveDrawer::TextureShader::init() {
         "  vTexCoord = inTexCoord;"
         "}";
     static const char* kFragmentShaderText =
-        "#version 140 \n"
+        "#version 130 \n"
         "in vec2 vTexCoord;"
         "uniform vec4 uColor;"
         "uniform sampler2D uTexture;"

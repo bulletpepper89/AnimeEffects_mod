@@ -1,4 +1,4 @@
-#version 330
+#version 130
 
 in vec4  inPosition;
 in vec2  inTexCoord;

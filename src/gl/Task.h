@@ -1,7 +1,6 @@
 #ifndef GL_TASK_H
 #define GL_TASK_H
 
-#include <QGL>
 #include "util/NonCopyable.h"
 
 namespace gl {
@@ -20,8 +19,7 @@ private:
     virtual void onRequested() = 0;
     virtual void onFinished() = 0;
 
-    void deleteSync();
-    GLsync mSync;
+    bool mPending;
 };
 
 } // namespace gl

@@ -1,4 +1,4 @@
-#version 330
+#version 130
 
 #variation USE_SKINNING 1
 #variation USE_DUAL_QUATERNION 1
